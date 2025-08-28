@@ -1,5 +1,10 @@
 import React, { useState, useEffect } from "react";
 import ClientForm from "./ClientForm";
+import jsPDF from "jspdf";
+import html2canvas from "html2canvas";
+import "jspdf-autotable";
+import autoTable from "jspdf-autotable";
+
 
 function AddLivraisonForm({ onAdd }) {
   const [quantite, setQuantite] = useState("");
@@ -82,6 +87,42 @@ function ClientTable() {
 
     setClients(updatedClients);
     setPaymentAmounts({ ...paymentAmounts, [index]: "" });
+  };
+
+  // const printReceip = () => {
+  //   exportClientPDF();
+  // }
+
+  const exportClientPDF = (clientIndex) => {
+    const c = clients[clientIndex];
+    if (!c) return;
+  
+    const pdf = new jsPDF();
+  
+    pdf.setFontSize(14);
+    pdf.text(`Client: ${c.nom} ${c.prenom}`, 14, 20);
+    pdf.setFontSize(12);
+    pdf.text(`Numéro: ${c.numero}`, 14, 28);
+    pdf.text(`Date: ${c.date}`, 14, 36);
+    pdf.text(`Reste: ${c.reste} TND`, 14, 44);
+  
+    const productsData = c.produits.map((p) => {
+      const livree = p.livraisons
+        ? p.livraisons.reduce((sum, l) => sum + l.quantite, 0)
+        : 0;
+      const reste = p.quantite - livree;
+  
+      return [p.produit, p.nombrePiece, p.quantite, livree, reste];
+    });
+  
+    autoTable(pdf, {
+      startY: 50,
+      head: [["Produit", "Nb pièces", "Quantité", "Livrée", "Reste"]],
+      body: productsData,
+      theme: "grid",
+    });
+  
+    pdf.save(`Client-${clientIndex + 1}.pdf`);
   };
 
   // Gestion livraisons
@@ -218,6 +259,19 @@ function ClientTable() {
                   >
                     Ajouter Paiement
                   </button>
+                  <tbody>
+
+      <tr key={index} id={`client-${index}`}>
+        <td>
+          <button
+            className="btn btn-sm btn-success"
+            onClick={() => exportClientPDF(index)}
+          >
+            Export PDF
+          </button>
+        </td>
+      </tr>
+  </tbody>
                 </td>
               </tr>
             ))}
