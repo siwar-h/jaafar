@@ -1,11 +1,10 @@
 import React, { useState, useEffect } from "react";
 import ClientForm from "./ClientForm";
 import jsPDF from "jspdf";
-import html2canvas from "html2canvas";
 import "jspdf-autotable";
 import autoTable from "jspdf-autotable";
 
-
+// --- Formulaire livraison ---
 function AddLivraisonForm({ onAdd }) {
   const [quantite, setQuantite] = useState("");
   const [date, setDate] = useState("");
@@ -43,11 +42,12 @@ function AddLivraisonForm({ onAdd }) {
   );
 }
 
+// --- Table clients ---
 function ClientTable() {
   const [clients, setClients] = useState([]);
   const [showForm, setShowForm] = useState(false);
   const [paymentAmounts, setPaymentAmounts] = useState({});
-  const [searchTerm, setSearchTerm] = useState(""); // recherche
+  const [searchTerm, setSearchTerm] = useState("");
 
   // Charger les clients depuis localStorage
   useEffect(() => {
@@ -60,12 +60,25 @@ function ClientTable() {
     localStorage.setItem("clients", JSON.stringify(clients));
   }, [clients]);
 
+  // --- Ajout d’un client avec calcul du montant total ---
   const handleAddClient = (newClient) => {
-    setClients([...clients, newClient]);
+    const totalClient = newClient.produits.reduce((sum, p) => {
+      // si ton produit a prixUnitaire
+      return sum + p.quantite * p.prixUnitaire;
+    }, 0);
+
+    const clientAvecMontant = {
+      ...newClient,
+      totalClient,
+      reste: totalClient,
+      paiements: [],
+    };
+
+    setClients([...clients, clientAvecMontant]);
     setShowForm(false);
   };
 
-  // Gestion paiement
+  // --- Gestion paiement ---
   const handlePaymentChange = (index, value) => {
     setPaymentAmounts({ ...paymentAmounts, [index]: value });
   };
@@ -88,44 +101,70 @@ function ClientTable() {
     setClients(updatedClients);
     setPaymentAmounts({ ...paymentAmounts, [index]: "" });
   };
+// --- Export PDF (Client) ---
+const exportClientPDF = (clientIndex) => {
+  const c = clients[clientIndex];
+  if (!c) return;
 
-  // const printReceip = () => {
-  //   exportClientPDF();
-  // }
+  const pdf = new jsPDF();
 
-  const exportClientPDF = (clientIndex) => {
-    const c = clients[clientIndex];
-    if (!c) return;
-  
-    const pdf = new jsPDF();
-  
-    pdf.setFontSize(14);
-    pdf.text(`Client: ${c.nom} ${c.prenom}`, 14, 20);
-    pdf.setFontSize(12);
-    pdf.text(`Numéro: ${c.numero}`, 14, 28);
-    pdf.text(`Date: ${c.date}`, 14, 36);
-    pdf.text(`Reste: ${c.reste} TND`, 14, 44);
-  
-    const productsData = c.produits.map((p) => {
-      const livree = p.livraisons
-        ? p.livraisons.reduce((sum, l) => sum + l.quantite, 0)
-        : 0;
-      const reste = p.quantite - livree;
-  
-      return [p.produit, p.nombrePiece, p.quantite, livree, reste];
-    });
-  
-    autoTable(pdf, {
-      startY: 50,
-      head: [["Produit", "Nb pièces", "Quantité", "Livrée", "Reste"]],
-      body: productsData,
-      theme: "grid",
-    });
-  
-    pdf.save(`Client-${clientIndex + 1}.pdf`);
-  };
+  // --- En-tête Société ---
+  pdf.setFontSize(20);
+  pdf.setFont("helvetica", "bold");
+  pdf.text("STE Jaàfar Barka", 105, 15, { align: "center" });
 
-  // Gestion livraisons
+  // --- Adresse & Téléphones ---
+  pdf.setFontSize(10);
+  pdf.setFont("helvetica", "normal");
+  pdf.text("Rue de l’Environnement, Sidi Abdelhamid, Sousse", 105, 22, { align: "center" });
+  pdf.text("TEL : 40 464 409 - 73 282 480", 105, 28, { align: "center" });
+
+  // --- Ligne séparatrice ---
+  pdf.setLineWidth(0.5);
+  pdf.line(14, 32, 196, 32);
+
+  // --- Titre ---
+  pdf.setFontSize(16);
+  pdf.setFont("helvetica", "italic");
+  pdf.text(" Avoir", 105, 42, { align: "center" });
+
+  // --- Infos client ---
+  pdf.setFontSize(12);
+  pdf.text(`Client : ${c.nom} ${c.prenom}`, 14, 55);
+  pdf.text(`Date : ${c.date}`, 14, 63);
+  pdf.text(`Montant total : ${c.totalClient.toFixed(2)} TND`, 14, 71);
+  pdf.text(`Reste à payer : ${c.reste.toFixed(2)} TND`, 14, 79);
+
+  // --- Produits ---
+  const productsData = c.produits.map((p) => {
+    const livree = p.livraisons
+      ? p.livraisons.reduce((sum, l) => sum + l.quantite, 0)
+      : 0;
+    const reste = p.quantite - livree;
+
+    return [p.produit, p.nombrePiece, p.quantite, livree, reste];
+  });
+
+  autoTable(pdf, {
+    startY: 90,
+    head: [["Produit", "Nb pièces", "Quantité", "Livrée", "Reste"]],
+    body: productsData,
+    theme: "striped",
+    styles: { fontSize: 11, halign: "center" },
+    headStyles: { fillColor: [41, 128, 185], textColor: 255, fontStyle: "bold" },
+  });
+
+  // --- Footer ---
+  const pageHeight = pdf.internal.pageSize.height;
+  pdf.setFontSize(10);
+  pdf.setFont("helvetica", "italic");
+  pdf.text("Merci pour votre confiance ", 105, pageHeight - 10, { align: "center" });
+
+  pdf.save(`Client-${clientIndex + 1}.pdf`);
+};
+
+
+  // --- Gestion livraisons ---
   const handleAddLivraison = (clientIndex, produitIndex, quantite, date) => {
     const updatedClients = [...clients];
     const produit = updatedClients[clientIndex].produits[produitIndex];
@@ -186,7 +225,7 @@ function ClientTable() {
             <th>Date</th>
             <th>Paiements</th>
             <th>Reste</th>
-            <th>Ajouter Paiement</th>
+            <th>Actions</th>
           </tr>
         </thead>
         <tbody>
@@ -232,7 +271,7 @@ function ClientTable() {
                     );
                   })}
                 </td>
-                <td>{c.totalClient} TND</td>
+                <td>{c.totalClient.toFixed(2)} TND</td>
                 <td>{c.date}</td>
                 <td>
                   {c.paiements &&
@@ -242,7 +281,7 @@ function ClientTable() {
                       </div>
                     ))}
                 </td>
-                <td>{c.reste} TND</td>
+                <td>{c.reste.toFixed(2)} TND</td>
                 <td>
                   <input
                     type="number"
@@ -254,24 +293,17 @@ function ClientTable() {
                     className="form-control mb-1"
                   />
                   <button
-                    className="btn btn-primary btn-sm"
+                    className="btn btn-primary btn-sm mb-1"
                     onClick={() => addPayment(index)}
                   >
                     Ajouter Paiement
                   </button>
-                  <tbody>
-
-      <tr key={index} id={`client-${index}`}>
-        <td>
-          <button
-            className="btn btn-sm btn-success"
-            onClick={() => exportClientPDF(index)}
-          >
-            Export PDF
-          </button>
-        </td>
-      </tr>
-  </tbody>
+                  <button
+                    className="btn btn-sm btn-success"
+                    onClick={() => exportClientPDF(index)}
+                  >
+                    Export PDF
+                  </button>
                 </td>
               </tr>
             ))}

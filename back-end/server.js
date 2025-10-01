@@ -12,10 +12,12 @@ app.use(express.json())
 
 const PORT = process.env.PORT || 5000 ;
 
+
+
+
 mongoose.connect(process.env.DB_URI)
 .then(()=> console.log("DataBase connected successfully"))
 .catch((err)=>console.log('error',err))
-
 
 
 
